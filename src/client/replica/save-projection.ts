@@ -99,6 +99,13 @@ export function projectLibrarySave(
         createdAt: at,
       }),
     };
+  if (command.type === "deleteCompletion")
+    return {
+      ...data,
+      cycles: data.cycles.filter(
+        (cycle) => cycle.id !== result.id || cycle.version >= result.version,
+      ),
+    };
   if (command.type === "rateReading") {
     const old = data.cycles.find((c) => c.id === p.id);
     return !old || old.version >= result.version

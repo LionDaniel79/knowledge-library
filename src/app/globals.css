@@ -1746,6 +1746,8 @@ dd {
 }
 .cycle-list > div {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   font-size: 14px;
@@ -6887,8 +6889,15 @@ textarea {
 .book-detail-records .book-records-header:first-child {
   margin-top: 0;
 }
-.book-detail-records .completed-row {
-  grid-template-columns: minmax(0, 1fr) auto auto;
+.book-detail-records .completed-row,
+.date-detail .completed-row {
+  flex-wrap: wrap;
+}
+.book-detail-records .completed-row > span,
+.book-detail-records .cycle-list > div > span,
+.date-detail .completed-row > span {
+  flex: 1 1 110px;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 480px) {
   .book-detail-hero,

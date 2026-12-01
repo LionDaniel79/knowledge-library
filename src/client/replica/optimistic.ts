@@ -425,6 +425,14 @@ export async function prepareOptimistic(
           bookshelves: updated.bookshelves,
         };
       }
+    } else if (cmd.type === "deleteCompletion") {
+      const old = await own("library_cycles", p.id);
+      check(old, p.expectedVersion);
+      if (old.status !== "completed")
+        throw new ReplicaQueryError(409, "완독 기록만 삭제할 수 있습니다.");
+      base = old;
+      remove("library_cycles", old);
+      result = { id: old.id, version: old.version + 1 };
     } else if (
       [
         "updateProgress",

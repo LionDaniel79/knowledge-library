@@ -268,6 +268,7 @@ export const commandInput = z.object({
     "updateProgress",
     "completeReading",
     "editCompletion",
+    "deleteCompletion",
     "rateReading",
     "addNote",
     "editNote",

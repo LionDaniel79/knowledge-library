@@ -60,6 +60,7 @@ import { BookShelves } from "./shelf-picker";
 import { RatingStatistics } from "./rating-statistics";
 import { RatingStars } from "./reading-rating";
 import { BookRecords } from "./book-records";
+import { ReadingCompletionDelete } from "./reading-completion-delete";
 import {
   useListPagination,
   PageSizeSelect,
@@ -188,6 +189,8 @@ export function LibraryApp({
   const [selected, setSelected] = useState(today);
   const [statisticsTab, setStatisticsTab] = useState("reading");
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [completionToDelete, setCompletionToDelete] =
+    useState<ReadingCycle | null>(null);
   const [openingNote, setOpeningNote] = useState<{
     id: string;
     anchor?: ModalAnchor;
@@ -532,9 +535,11 @@ export function LibraryApp({
           ? "기기에 저장했습니다. 연결되면 동기화합니다."
           : command.type === "emptyNoteTrash"
             ? "휴지통의 기록을 영구 삭제했습니다."
-            : json.connectionsReady === false
-              ? "서재에 저장했습니다. 연결 후보는 사유의 지도에서 다시 찾을 수 있습니다."
-              : "서재에 저장했습니다.",
+            : command.type === "deleteCompletion"
+              ? "완독 기록을 삭제했습니다."
+              : json.connectionsReady === false
+                ? "서재에 저장했습니다. 연결 후보는 사유의 지도에서 다시 찾을 수 있습니다."
+                : "서재에 저장했습니다.",
       );
       setFailure("");
     } catch {
@@ -1260,6 +1265,7 @@ export function LibraryApp({
                   selected={selected}
                   setSelected={setSelected}
                   onEdit={(cycle) => setEditor({ kind: "date", cycle })}
+                  onDelete={setCompletionToDelete}
                   onOpenBook={setDetail}
                   today={today}
                   monthSummary={
@@ -1711,6 +1717,7 @@ export function LibraryApp({
             {!preview && remote ? (
               <BookRecords
                 bookId={detailBook.id}
+                onDelete={setCompletionToDelete}
                 onRate={(cycle) => setEditor({ kind: "rating", cycle })}
                 onNote={(id) => void openNote(id)}
                 onCycle={(cycle) =>
@@ -1758,14 +1765,24 @@ export function LibraryApp({
                           수정
                         </button>
                         {c.status === "completed" && (
-                          <button
-                            className="text-button"
-                            onClick={() =>
-                              setEditor({ kind: "rating", cycle: c })
-                            }
-                          >
-                            <RatingStars steps={c.ratingSteps} />
-                          </button>
+                          <>
+                            <button
+                              className="text-button"
+                              onClick={() =>
+                                setEditor({ kind: "rating", cycle: c })
+                              }
+                            >
+                              <RatingStars steps={c.ratingSteps} />
+                            </button>
+                            <button
+                              type="button"
+                              className="text-button"
+                              aria-label="완독 기록 삭제"
+                              onClick={() => setCompletionToDelete(c)}
+                            >
+                              삭제
+                            </button>
+                          </>
                         )}
                       </div>
                     ))}
@@ -1806,6 +1823,16 @@ export function LibraryApp({
             )}
           </div>
         </Modal>
+      )}
+      {completionToDelete && (
+        <ReadingCompletionDelete
+          key={completionToDelete.id}
+          cycle={completionToDelete}
+          bookTitle={booksById.get(completionToDelete.bookId)?.title}
+          preview={preview}
+          onSave={save}
+          onClose={() => setCompletionToDelete(null)}
+        />
       )}
       {revisions && (
         <Modal title="기록의 수정 이력" onClose={() => setRevisions(null)}>

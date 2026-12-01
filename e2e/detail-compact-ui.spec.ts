@@ -23,7 +23,7 @@ test.beforeAll(async () => {
   bundle = (
     await build({
       stdin: {
-        contents: `import {createRoot} from 'react-dom/client';import {LibraryApp} from './src/components/library-app';import {BookRecords} from './src/components/book-records';const v=window.fixture;createRoot(document.getElementById('root')).render(v.records?<BookRecords bookId={v.book.id} revision={0} onNote={id=>window.openedNote=id} onCycle={()=>{}}/>:<LibraryApp initial={v.library} today="2026-11-15" preview={v.preview} initialView="books"/>);`,
+        contents: `import {createRoot} from 'react-dom/client';import {LibraryApp} from './src/components/library-app';import {BookRecords} from './src/components/book-records';const v=window.fixture;createRoot(document.getElementById('root')).render(v.records?<BookRecords bookId={v.book.id} revision={0} onNote={id=>window.openedNote=id} onCycle={()=>{}} onDelete={()=>{}}/>:<LibraryApp initial={v.library} today="2026-11-15" preview={v.preview} initialView="books"/>);`,
         resolveDir: process.cwd(),
         loader: "tsx",
       },
@@ -158,4 +158,100 @@ test("remote records retain page size and note navigation inside expansion", asy
   await record.locator("summary").click();
   await record.getByRole("button", { name: "기록 열기" }).click();
   expect(await page.evaluate(() => (window as any).openedNote)).toBe(note.id);
+});
+
+test("completion deletion can be cancelled and removes just the confirmed record", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const [completed, reread, active] = previewLibrary.cycles
+    .slice(0, 3)
+    .map((cycle, index) => ({
+      ...cycle,
+      bookId: book.id,
+      status: index < 2 ? "completed" : "reading",
+      completedOn: index === 0 ? null : index === 1 ? "2026-11-10" : null,
+    }));
+  let library = {
+    books: [book],
+    notes: [note],
+    shelves: [],
+    cycles: [completed, reread, active],
+  };
+  const requests: unknown[] = [];
+  await page.route("https://compact.test/**", async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/")
+      return route.fulfill({
+        contentType: "text/html",
+        body: '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>',
+      });
+    if (pathname === "/api/library" && route.request().method() === "POST") {
+      const command = route.request().postDataJSON();
+      requests.push(command);
+      if (requests.length === 1)
+        return route.fulfill({
+          status: 503,
+          json: { error: "잠시 후 다시 시도해 주세요." },
+        });
+      library = {
+        ...library,
+        cycles: library.cycles.filter((c) => c.id !== command.payload.id),
+      };
+      return route.fulfill({
+        json: { id: command.payload.id, version: completed.version + 1 },
+      });
+    }
+    if (pathname === "/api/library") return route.fulfill({ json: library });
+    return route.fulfill({ json: { items: [], total: 0 } });
+  });
+  await page.goto("https://compact.test/");
+  await page.evaluate((fixture) => ((window as any).fixture = fixture), {
+    library,
+    preview: false,
+  });
+  await page.addStyleTag({ path: "src/app/globals.css" });
+  await page.addScriptTag({ content: bundle });
+  await page.locator(".shelf-card").click();
+  const detail = page.getByRole("dialog", { name: "상세 정보" });
+  const remove = detail.getByRole("button", { name: "완독 기록 삭제" });
+  await expect(remove).toHaveCount(2);
+  expect(
+    await detail.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  const first = detail
+    .locator(".cycle-list > div")
+    .filter({ hasText: "날짜 미입력 완독" });
+  const confirm = page.getByRole("dialog", { name: "완독 기록 삭제" });
+  await first.getByRole("button", { name: "완독 기록 삭제" }).click();
+  await confirm.getByRole("button", { name: "취소" }).click();
+  expect(requests).toHaveLength(0);
+  await expect(first).toBeVisible();
+  await first.getByRole("button", { name: "완독 기록 삭제" }).click();
+  await confirm.getByRole("button", { name: "기록 삭제" }).click();
+  await expect(confirm.getByRole("alert")).toHaveText(
+    "잠시 후 다시 시도해 주세요.",
+  );
+  await confirm.getByRole("button", { name: "기록 삭제" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(
+    detail.getByRole("heading", { name: "독서이력 2개" }),
+  ).toBeVisible();
+  await expect(first).toHaveCount(0);
+  await expect(
+    detail.getByText("2026-11-10 완독", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    detail.locator(".cycle-list").getByText("읽는 중", { exact: false }),
+  ).toBeVisible();
+  await expect(detail.locator(".book-record-details summary")).toHaveText(
+    note.title,
+  );
+  expect(requests).toEqual([
+    expect.objectContaining({
+      type: "deleteCompletion",
+      payload: { id: completed.id, expectedVersion: completed.version },
+    }),
+    requests[0],
+  ]);
 });

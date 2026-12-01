@@ -20,6 +20,7 @@ export function ReadingCalendar({
   selected,
   setSelected,
   onEdit,
+  onDelete,
   onOpenBook,
   today,
   monthSummary,
@@ -30,6 +31,7 @@ export function ReadingCalendar({
   selected: string;
   setSelected: (d: string) => void;
   onEdit: (c: ReadingCycle) => void;
+  onDelete?: (c: ReadingCycle) => void;
   onOpenBook?: (bookId: string) => void;
   today: string;
   monthSummary?: ReactNode;
@@ -177,6 +179,16 @@ export function ReadingCalendar({
                   <button className="text-button" onClick={() => onEdit(c)}>
                     날짜 수정
                   </button>
+                  {onDelete && c.status === "completed" && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      aria-label="완독 기록 삭제"
+                      onClick={() => onDelete(c)}
+                    >
+                      삭제
+                    </button>
+                  )}
                   {onOpenBook && (
                     <button
                       className="text-button"

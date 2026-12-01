@@ -683,6 +683,7 @@ export function createLibraryStore(db: Database) {
             "updateProgress",
             "completeReading",
             "editCompletion",
+            "deleteCompletion",
             "rateReading",
           ].includes(cmd.type)
         ) {
@@ -706,7 +707,17 @@ export function createLibraryStore(db: Database) {
           before = old;
           version = old.version + 1;
           const book = await ownBook(old.bookId);
-          if (cmd.type === "rateReading") {
+          if (cmd.type === "deleteCompletion") {
+            if (old.status !== "completed")
+              throw new LibraryError(409, "완독 기록만 삭제할 수 있습니다.");
+            const deleted = await tx.query(
+              "SELECT public.library_delete_completion($1,$2,$3) AS deleted",
+              [owner, id, base.expectedVersion],
+            );
+            if (!deleted.rows[0]?.deleted)
+              throw new LibraryError(409, "완독 기록이 변경되었습니다.");
+            after = null;
+          } else if (cmd.type === "rateReading") {
             const p = z
               .object({ ratingSteps: ratingStepsInput })
               .parse(cmd.payload);
