@@ -314,15 +314,21 @@ test("model choice is remembered and deleted history stays hidden even while the
   page,
 }) => {
   const f = await mount(page, true);
+  await page.evaluate(() => {
+    localStorage.setItem("library:assist-model:default", "gpt-6.1-sol");
+    (window as any).remount();
+  });
   await page.getByText("모델 선택", { exact: true }).click();
-  await page
-    .getByRole("combobox", { name: "AI 모델", exact: true })
-    .selectOption("gpt-6.1-sol");
+  const select = page.getByRole("combobox", { name: "AI 모델", exact: true });
+  await expect(select).toHaveValue("gpt-6.2-sol");
+  await expect(select.locator('option[value="gpt-6.1-sol"]')).toHaveCount(0);
+  await select.selectOption("gpt-6-luna");
+  await select.selectOption("gpt-6.2-sol");
   await page.evaluate(() => (window as any).remount());
   await page.getByText("모델 선택", { exact: true }).click();
   await expect(
     page.getByRole("combobox", { name: "AI 모델", exact: true }),
-  ).toHaveValue("gpt-6.1-sol");
+  ).toHaveValue("gpt-6.2-sol");
   await page.getByText("내가 요청한 도움", { exact: true }).click();
   await page
     .getByRole("button", { name: "도움 요청 기록 삭제", exact: true })

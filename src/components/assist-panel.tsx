@@ -14,6 +14,8 @@ import type { Library, Note } from "@/lib/domain";
 import {
   assistModels,
   assistModelSchema,
+  selectableAssistModels,
+  upgradeAssistModel,
   type AssistModel,
   type WritingContext,
   type SynthesisResult,
@@ -127,7 +129,13 @@ export function AssistPanel({
     hidden.current = new Set();
     try {
       const v = assistModelSchema.safeParse(localStorage.getItem(key));
-      setModel(!noteFieldsMode && v.success ? v.data : "gpt-6-luna");
+      if (!noteFieldsMode && v.success) {
+        const upgraded = upgradeAssistModel(v.data);
+        setModel(upgraded);
+        if (upgraded !== v.data) localStorage.setItem(key, upgraded);
+      } else {
+        setModel("gpt-6-luna");
+      }
       const values = JSON.parse(localStorage.getItem(hiddenKey) ?? "[]");
       hidden.current = new Set(
         Array.isArray(values)
@@ -565,9 +573,9 @@ export function AssistPanel({
                   } catch {}
                 }}
               >
-                {Object.entries(assistModels).map(([id, m]) => (
+                {selectableAssistModels.map((id) => (
                   <option key={id} value={id}>
-                    {m.name}
+                    {assistModels[id].name}
                   </option>
                 ))}
               </select>

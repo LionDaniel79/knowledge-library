@@ -9,15 +9,30 @@ export const assistModels = {
     output: 500n,
   },
   "gpt-6.1-sol": {
-    name: "GPT-6.1 Sol · 깊은 검토",
+    name: "GPT-6.1 Sol",
+    input: 2000n,
+    cached: 100n,
+    write: 2500n,
+    output: 10000n,
+  },
+  "gpt-6.2-sol": {
+    name: "GPT-6.2 Sol · 깊은 검토",
     input: 2000n,
     cached: 100n,
     write: 2500n,
     output: 10000n,
   },
 } as const;
-export const assistModelSchema = z.enum(["gpt-6-luna", "gpt-6.1-sol"]);
+export const assistModelSchema = z.enum([
+  "gpt-6-luna",
+  "gpt-6.1-sol",
+  "gpt-6.2-sol",
+]);
 export type AssistModel = z.infer<typeof assistModelSchema>;
+export const selectableAssistModels = ["gpt-6-luna", "gpt-6.2-sol"] as const;
+export function upgradeAssistModel(model: AssistModel): AssistModel {
+  return model === "gpt-6.1-sol" ? "gpt-6.2-sol" : model;
+}
 export const writingContextSchema = z
   .object({
     boardId: z.string().uuid(),

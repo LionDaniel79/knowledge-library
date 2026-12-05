@@ -20,13 +20,16 @@ import {
 } from "../../lib/assist";
 import { evaluateComparison } from "./evaluation";
 import type { CompareInput } from "../../lib/thought-map/types";
-// Official standard short-context rates verified 2026-10-13. Nanodollars per token.
-// https://developers.openai.com/api/docs/models/gpt-6-luna
-// https://developers.openai.com/api/docs/guides/prompt-caching
+// Official standard short-context rates verified 2026-12-05. Nanodollars per token.
+// https://developers.openai.com/api/docs/models/gpt-6.2-sol
+// https://developers.openai.com/api/docs/pricing
 export const legacyPricingVersion = "openai-gpt-6-luna-standard-2026-10-13";
-export const pricingVersion = "openai-assist-standard-2026-10-25";
+export const previousPricingVersion = "openai-assist-standard-2026-10-25";
+export const pricingVersion = "openai-assist-standard-2026-12-05";
 export const normalizePricingVersion = (v: string) =>
-  v === legacyPricingVersion ? pricingVersion : v;
+  [legacyPricingVersion, previousPricingVersion].includes(v)
+    ? pricingVersion
+    : v;
 export const assistModel = "gpt-6-luna";
 export interface OpenAiConfig {
   apiKey: string;
@@ -175,14 +178,17 @@ export function prepareAiTask(input: AiTask) {
       items.required = [...new Set([...(items.required ?? []), "bundleId"])];
     }
   }
+  const model =
+    task.phase === "runtime" ? (task.model ?? assistModel) : assistModel;
+  const isSol = model === "gpt-6.1-sol" || model === "gpt-6.2-sol";
   return {
-    model: task.phase === "runtime" ? (task.model ?? assistModel) : assistModel,
+    model,
     store: false,
     service_tier: "default",
     reasoning: {
       effort:
         task.phase === "runtime" &&
-        (task.payload.purpose === "synthesis" || task.model === "gpt-6.1-sol")
+        (task.payload.purpose === "synthesis" || isSol)
           ? "medium"
           : "none",
     },
@@ -194,7 +200,7 @@ export function prepareAiTask(input: AiTask) {
         ? 2000
         : task.payload.purpose === "synthesis"
           ? 8192
-          : task.model === "gpt-6.1-sol"
+          : isSol
             ? task.payload.purpose === "compare_notes"
               ? 6144
               : 4096

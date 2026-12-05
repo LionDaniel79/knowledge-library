@@ -1,13 +1,18 @@
 import { it, expect, beforeAll, afterAll, vi } from "vitest";
 import { processAssistStep } from "../src/local/assist/worker";
 import { randomUUID } from "node:crypto";
+import { contentHash } from "../src/server/curation-store";
 import { testDatabase } from "./helpers/database";
 import { createLibraryStore } from "../src/server/library-store";
 import { createDeviceAuth } from "../src/server/thought-device-auth";
 import { createAssistStore } from "../src/server/assist-store";
 import { createCurationStore } from "../src/server/curation-store";
 import { createThoughtMapStore } from "../src/server/thought-map-store";
-import { pricingVersion, costForUsage } from "../src/local/ai/openai";
+import {
+  pricingVersion,
+  previousPricingVersion,
+  costForUsage,
+} from "../src/local/ai/openai";
 import {
   ASSIST_PROMPT_VERSION,
   ASSIST_SCHEMA_VERSION,
@@ -20,7 +25,7 @@ afterAll(async () => f?.pg.close());
 async function setup(
   owner: string,
   purpose = "tag_suggestion",
-  model?: "gpt-6-luna" | "gpt-6.1-sol",
+  model?: "gpt-6-luna" | "gpt-6.1-sol" | "gpt-6.2-sol",
 ) {
   const store = createAssistStore(f.db),
     l = createLibraryStore(f.db);
@@ -36,7 +41,7 @@ async function setup(
   await store.configure(owner, {
     expectedPolicyVersion: 0,
     requestsEnabled: true,
-    requestLimitUsd: model === "gpt-6.1-sol" ? "0.5" : "0.02",
+    requestLimitUsd: model && model !== "gpt-6-luna" ? "0.5" : "0.02",
     runtimeMonthlyLimitUsd: "1",
     developmentLimitUsd: null,
   });
@@ -169,40 +174,72 @@ it("organizes one note into reviewable tags and topics without rewriting it", as
   });
   await expect(store.adopt(owner, job.id, 0)).rejects.toThrow();
 });
-it("preserves Sol provenance when adopting a generated tag", async () => {
-  const owner = "assist-sol-tag-provenance";
-  const { store, d, request } = await setup(
-    owner,
-    "organize_note",
-    "gpt-6.1-sol",
-  );
-  const job = (await store.claim(d))!;
-  await store.begin(d, job.id, job.leaseToken);
-  const base = result();
-  const sol = {
-    ...base,
-    output: {
-      items: [
-        {
-          kind: "tag",
-          value: "감정",
-          evidence: { sourceIndex: 0, start: 0, end: 2, quote: "감정" },
-        },
-      ],
-    },
-    costUsd: costForUsage(base.usage, "gpt-6.1-sol"),
-    provenance: { ...base.provenance, model: "gpt-6.1-sol" },
-  };
-  await store.finish(d, job.id, job.leaseToken, sol);
-  await store.adopt(owner, request.id, 0);
-  const rows = (
-    await f.db.query(
-      "SELECT generator FROM library_curation_items WHERE owner_id=$1",
-      [owner],
-    )
-  ).rows;
-  expect(rows).toEqual([{ generator: "gpt-6.1-sol/" + ASSIST_PROMPT_VERSION }]);
-});
+it.each(["gpt-6.2-sol", "gpt-6.1-sol"] as const)(
+  "preserves %s provenance across the model upgrade",
+  async (model) => {
+    const owner = "assist-sol-tag-provenance-" + model;
+    const { store, d, request } = await setup(
+      owner,
+      "organize_note",
+      "gpt-6.1-sol",
+    );
+    const newTask = (
+      await f.db.query(
+        "SELECT task FROM library_assist_requests WHERE owner_id=$1 AND id=$2",
+        [owner, request.id],
+      )
+    ).rows[0].task;
+    expect(newTask.model).toBe("gpt-6.2-sol");
+    if (model === "gpt-6.1-sol") {
+      // Simulate a request stored before the upgrade; its model and provenance must survive.
+      await f.db.query(
+        "UPDATE library_assist_requests SET task=$3::jsonb WHERE owner_id=$1 AND id=$2",
+        [owner, request.id, JSON.stringify({ ...newTask, model })],
+      );
+    }
+    const job = (await store.claim(d))!;
+    await store.begin(d, job.id, job.leaseToken);
+    const base = result();
+    const sol = {
+      ...base,
+      output: {
+        items: [
+          {
+            kind: "tag",
+            value: "감정",
+            evidence: { sourceIndex: 0, start: 0, end: 2, quote: "감정" },
+          },
+        ],
+      },
+      costUsd: costForUsage(base.usage, model),
+      provenance: {
+        ...base.provenance,
+        model,
+        pricingVersion:
+          model === "gpt-6.1-sol" ? previousPricingVersion : pricingVersion,
+      },
+    };
+    if (model === "gpt-6.2-sol")
+      await expect(
+        store.finish(d, job.id, job.leaseToken, {
+          ...sol,
+          provenance: {
+            ...sol.provenance,
+            pricingVersion: previousPricingVersion,
+          },
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+    await store.finish(d, job.id, job.leaseToken, sol);
+    await store.adopt(owner, request.id, 0);
+    const rows = (
+      await f.db.query(
+        "SELECT generator FROM library_curation_items WHERE owner_id=$1",
+        [owner],
+      )
+    ).rows;
+    expect(rows).toEqual([{ generator: model + "/" + ASSIST_PROMPT_VERSION }]);
+  },
+);
 it.each(["source", "policy"])(
   "keeps unknown costs resolvable after a %s change",
   async (change) => {
@@ -504,4 +541,51 @@ it("offers an explicit two-record comparison with dated personal voices while ke
       selection,
     ),
   ).rejects.toMatchObject({ status: 409 });
+});
+
+it("reuses the existing Luna request fingerprint across the pricing-version upgrade", async () => {
+  const owner = "assist-luna-cache-upgrade";
+  const { store, request, selection } = await setup(
+    owner,
+    "tag_suggestion",
+    "gpt-6-luna",
+  );
+  const row = (
+    await f.db.query(
+      "SELECT fingerprint,task FROM library_assist_requests WHERE owner_id=$1 AND id=$2",
+      [owner, request.id],
+    )
+  ).rows[0];
+  const stable = (value: any): any =>
+    Array.isArray(value)
+      ? value.map(stable)
+      : value && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([k, v]) => [k, stable(v)]),
+          )
+        : value;
+  expect(row.fingerprint).toBe(
+    contentHash(
+      JSON.stringify(
+        stable([
+          row.task,
+          "gpt-6-luna",
+          previousPricingVersion,
+          ASSIST_PROMPT_VERSION,
+          ASSIST_SCHEMA_VERSION,
+        ]),
+      ),
+    ),
+  );
+  const preview = await store.preview(owner, selection);
+  expect(
+    await store.request(owner, {
+      ...selection,
+      requestId: randomUUID(),
+      expectedPolicyVersion: preview.policy.version,
+      scopeHash: preview.scopeHash,
+    }),
+  ).toMatchObject({ id: request.id });
 });

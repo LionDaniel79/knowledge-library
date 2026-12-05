@@ -157,7 +157,7 @@ it("sends only explicit bounded input with no tools and counts token subsets onc
 });
 it("reserves different output budgets for Sol's short requests versus reasoning-intensive work", () => {
   const tags = structuredClone(task);
-  tags.model = "gpt-6.1-sol";
+  tags.model = "gpt-6.2-sol";
   expect(prepareAiTask(tags).reasoning.effort).toBe("medium");
   expect(prepareAiTask(tags).max_output_tokens).toBe(4096);
   const tagBudget = estimateAiTask(tags);

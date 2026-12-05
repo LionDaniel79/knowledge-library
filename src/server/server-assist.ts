@@ -76,7 +76,10 @@ export async function runServerAssistStep(
       usage: null,
       provenance: {
         provider: "openai",
-        model: assistModel,
+        model:
+          input.task.phase === "runtime"
+            ? (input.task.model ?? assistModel)
+            : assistModel,
         promptVersion: ASSIST_PROMPT_VERSION,
         schemaVersion: ASSIST_SCHEMA_VERSION,
         pricingVersion,

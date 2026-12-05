@@ -12,6 +12,7 @@ import {
 } from "../lib/assist";
 import {
   assistModelSchema,
+  upgradeAssistModel,
   synthesisFocusSchema,
   writingContextSchema,
   editorContextSchema,
@@ -23,6 +24,7 @@ import {
   costForUsage,
   estimateAiTask,
   legacyPricingVersion,
+  previousPricingVersion,
   pricingVersion,
   validateAiTaskResult,
 } from "../local/ai/openai";
@@ -59,7 +61,7 @@ export const assistSelectionSchema = z
   .object({
     purpose: assistPurposeSchema,
     sources: z.array(chosen).min(1).max(MAX_ANALYSIS_NOTES),
-    model: assistModelSchema.optional(),
+    model: assistModelSchema.transform(upgradeAssistModel).optional(),
     focus: synthesisFocusSchema.optional(),
     topicIds: z.array(z.string().uuid()).max(30).optional(),
     writingContext: writingContextSchema.optional(),
@@ -111,7 +113,11 @@ const resultInput = z
         model: assistModelSchema,
         promptVersion: z.enum([ASSIST_PROMPT_VERSION, "human-assist-v1"]),
         schemaVersion: z.enum([ASSIST_SCHEMA_VERSION, "assist-v1"]),
-        pricingVersion: z.enum([pricingVersion, legacyPricingVersion]),
+        pricingVersion: z.enum([
+          pricingVersion,
+          previousPricingVersion,
+          legacyPricingVersion,
+        ]),
         providerRequestId: z.string().max(200).nullable(),
         responseId: z.string().max(200).nullable(),
       })
@@ -474,7 +480,10 @@ export function createAssistStore(
       const fingerprint = hash([
         task,
         assistModel,
-        pricingVersion,
+        // Luna's rates and request body did not change; retain its cache identity.
+        task.phase === "runtime" && task.model === "gpt-6.2-sol"
+          ? pricingVersion
+          : previousPricingVersion,
         ASSIST_PROMPT_VERSION,
         ASSIST_SCHEMA_VERSION,
       ]);
@@ -701,6 +710,10 @@ export function createAssistStore(
           result.costUsd !== costForUsage(u, row.task.model ?? assistModel) ||
           result.provenance.model !== (row.task.model ?? assistModel) ||
           (row.task.model === "gpt-6.1-sol" &&
+            ![previousPricingVersion, pricingVersion].includes(
+              result.provenance.pricingVersion,
+            )) ||
+          (row.task.model === "gpt-6.2-sol" &&
             result.provenance.pricingVersion !== pricingVersion)
         )
           throw new LibraryError(400, "사용량과 비용이 일치하지 않습니다.");

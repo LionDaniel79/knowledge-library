@@ -10,6 +10,7 @@ import {
   runOpenAiTask,
   assistModel,
   pricingVersion,
+  normalizePricingVersion,
 } from "../src/local/ai/openai";
 if (process.env.LIBRARY_SERVER_ASSIST_ENABLED === "true") {
   console.log("AI 요청은 서버에서 처리합니다. PC 작업기는 시작하지 않습니다.");
@@ -79,7 +80,9 @@ process.on("SIGTERM", () => controller.abort());
 const config = {
   apiKey: process.env.OPENAI_API_KEY ?? "",
   model: process.env.LIBRARY_ASSIST_MODEL ?? assistModel,
-  pricingVersion: process.env.LIBRARY_ASSIST_PRICING_VERSION ?? pricingVersion,
+  pricingVersion: normalizePricingVersion(
+    process.env.LIBRARY_ASSIST_PRICING_VERSION ?? pricingVersion,
+  ),
   timeoutMs: 90000,
 };
 const keyReady =

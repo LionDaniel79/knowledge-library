@@ -75,7 +75,7 @@ async function setup(partial = false, withExisting = false) {
   const selection = {
     purpose: "synthesis",
     focus: "all",
-    model: "gpt-6.1-sol",
+    model: "gpt-6.2-sol",
     ...(withExisting ? { useCurrentRelations: true } : {}),
     sources: notes.map((n, i) => ({
       source: { kind: "note", id: n.id, version: "1" },
@@ -156,12 +156,12 @@ async function setup(partial = false, withExisting = false) {
       status: "settled" as const,
       valid: true,
       output,
-      costUsd: costForUsage(usage, "gpt-6.1-sol"),
+      costUsd: costForUsage(usage, "gpt-6.2-sol"),
       errorCode: null,
       usage,
       provenance: {
         provider: "openai",
-        model: "gpt-6.1-sol",
+        model: "gpt-6.2-sol",
         promptVersion: ASSIST_PROMPT_VERSION,
         schemaVersion: ASSIST_SCHEMA_VERSION,
         pricingVersion,

@@ -12,7 +12,7 @@ const a = "00000000-0000-4000-8000-000000000001",
   b = "00000000-0000-4000-8000-000000000002";
 const raw = {
   phase: "runtime",
-  model: "gpt-6.1-sol",
+  model: "gpt-6.2-sol",
   payload: {
     purpose: "synthesis",
     focus: "all",
@@ -64,7 +64,7 @@ it("grounds quoted evidence and charges the selected reasoning model with a mock
         sent = JSON.parse(String(init?.body));
         return Response.json({
           id: "mock",
-          model: "gpt-6.1-sol",
+          model: "gpt-6.2-sol",
           status: "completed",
           usage: {
             input_tokens: 100,
@@ -82,9 +82,9 @@ it("grounds quoted evidence and charges the selected reasoning model with a mock
       },
     },
   );
-  expect(sent.model).toBe("gpt-6.1-sol");
+  expect(sent.model).toBe("gpt-6.2-sol");
   expect(result.valid).toBe(true);
-  expect(result.provenance.model).toBe("gpt-6.1-sol");
+  expect(result.provenance.model).toBe("gpt-6.2-sol");
   expect(result.costUsd).toBe("0.000400000");
 });
 const suggestion = {
@@ -102,7 +102,7 @@ const suggestion = {
 it("sends a bounded reasoning synthesis task to the selected model and reserves its model-specific price", () => {
   const task = aiTaskSchema.parse(raw);
   const body = prepareAiTask(task);
-  expect(body.model).toBe("gpt-6.1-sol");
+  expect(body.model).toBe("gpt-6.2-sol");
   expect(body.reasoning.effort).toBe("medium");
   expect(body.max_output_tokens).toBeGreaterThan(2000);
   expect(Number(estimateAiTask(task).maxCostUsd)).toBeGreaterThan(
@@ -120,7 +120,7 @@ it("sends a bounded reasoning synthesis task to the selected model and reserves 
         cacheWriteTokens: 0,
         reasoningTokens: 100,
       },
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
   ).toBe("0.012000000");
 });
