@@ -5,10 +5,12 @@ export function useBookCatalog({
   enabled,
   query,
   revision,
+  keepPreviousData = false,
 }: {
   enabled: boolean;
   query: Record<string, string | number | undefined>;
   revision?: unknown;
+  keepPreviousData?: boolean;
 }) {
   const key = new URLSearchParams(
     Object.entries(query)
@@ -19,6 +21,7 @@ export function useBookCatalog({
     "/api/books?" + key,
     enabled,
     revision,
+    { keepPreviousData },
   );
   return {
     items: result.data?.items ?? [],

@@ -1223,8 +1223,84 @@ progress::-moz-progress-bar {
   align-items: end;
   gap: 12px;
   height: 128px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
   border-bottom: 5px solid #82957b;
+}
+.my-shelf-scroll-frame {
+  position: relative;
+}
+.my-shelf-covers::-webkit-scrollbar {
+  display: none;
+}
+.my-shelf-cover-strip,
+.my-shelf-cover-page {
+  display: flex;
+  flex: 0 0 auto;
+  gap: inherit;
+  align-items: end;
+}
+.my-shelf-cover-strip {
+  min-width: 100%;
+  width: max-content;
+  height: 100%;
+}
+.my-shelf-cover-page,
+.my-shelf-label {
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  color: inherit;
+  min-height: 0;
+  text-align: left;
+}
+.my-shelf-cover-page:hover,
+.my-shelf-label:hover {
+  background: transparent;
+  color: inherit;
+}
+.my-shelf-label {
+  width: 100%;
+}
+.my-shelf-page-end {
+  flex: 0 0 1px;
+  align-self: stretch;
+}
+.my-shelf-page-status {
+  align-self: center;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.my-shelf-arrow {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .my-shelf-arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    min-height: 0;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    color: var(--green, #284e40);
+    background: var(--white, #fff);
+    box-shadow: 0 2px 8px #0002;
+  }
+  .my-shelf-arrow.previous {
+    left: 0;
+  }
+  .my-shelf-arrow.next {
+    right: 0;
+  }
 }
 .my-shelf-covers .book-cover.small {
   flex: 0 0 72px;
@@ -1233,7 +1309,7 @@ progress::-moz-progress-bar {
   margin: 0;
   border-radius: 4px 5px 0 0;
 }
-.my-shelf-covers > .muted {
+.my-shelf-covers .my-shelf-empty {
   align-self: center;
 }
 .my-shelf-label {
@@ -7164,7 +7240,7 @@ textarea {
 .my-shelf-covers {
   border-bottom-width: 3px;
 }
-.my-shelf-covers:has(> .muted) {
+.my-shelf-covers:has(.my-shelf-empty) {
   height: auto;
   min-height: 26px;
   border-bottom: 1px solid var(--line);

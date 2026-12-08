@@ -161,7 +161,7 @@ test("my shelves never requests unfiltered books and excludes unassigned books",
     requested.some(
       (url) =>
         url.searchParams.get("shelf") === "연구 서재" &&
-        url.searchParams.get("limit") === "5",
+        url.searchParams.get("limit") === "12",
     ),
   ).toBe(true);
   await expect(page.locator(".catalog-controls")).toHaveCount(0);
@@ -345,3 +345,168 @@ for (const width of [390, 1280]) {
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1);
   });
 }
+
+test("desktop shelf arrows scroll book covers without opening the shelf", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await mount(page, { books, cycles: [], notes: [], shelves: ["연구 서재"] });
+  await page.getByRole("button", { name: "메뉴 열기", exact: true }).click();
+  await page.getByRole("button", { name: "나의 책장", exact: true }).click();
+  const row = page
+    .locator(".my-shelf-row")
+    .filter({
+      has: page.getByRole("button", {
+        name: "책 대기열 책장 열기",
+        exact: true,
+      }),
+    });
+  const strip = row.locator(".my-shelf-covers");
+  const next = row.getByRole("button", { name: "책 대기열 다음 책" });
+  const previous = row.getByRole("button", { name: "책 대기열 이전 책" });
+  await expect(next).toBeVisible();
+  await expect(previous).toHaveCount(0);
+  await next.click();
+  await expect
+    .poll(() => strip.evaluate((el) => el.scrollLeft))
+    .toBeGreaterThan(0);
+  await expect(previous).toBeVisible();
+  await expect(page.getByRole("region", { name: "책장 목록" })).toBeVisible();
+  await previous.click();
+  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBe(0);
+  await expect(
+    page
+      .locator(".my-shelf-row")
+      .filter({ hasText: "연구 서재" })
+      .getByRole("button", { name: "연구 서재 다음 책" }),
+  ).toHaveCount(0);
+});
+
+test("mobile swipes to reveal additional shelf books and only requests bounded shelf pages", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 1,
+  });
+  const page = await context.newPage();
+  const requests: URL[] = [];
+  try {
+    await page.route("https://library.test/api/books?*", (route) => {
+      const url = new URL(route.request().url());
+      requests.push(url);
+      const members = books.filter((book) =>
+        book.bookshelves.includes(url.searchParams.get("shelf") ?? ""),
+      );
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      return route.fulfill({
+        json: {
+          items: members.slice(
+            offset,
+            offset + Number(url.searchParams.get("limit")),
+          ),
+          total: members.length,
+          nextCursor: null,
+        },
+      });
+    });
+    await page.route("https://library.test/api/reading?*", (r) =>
+      r.fulfill({ json: { items: [], books: [], total: 0 } }),
+    );
+    await mount(page, {
+      books: [],
+      cycles: [],
+      notes: [],
+      shelves: ["연구 서재"],
+      catalog: {
+        total: 10000,
+        formatCounts: {},
+        categoryCounts: {},
+        firstPage: { items: [], total: 10000, nextCursor: null },
+      },
+    });
+    await page.getByRole("button", { name: "메뉴 열기", exact: true }).click();
+    await page.getByRole("button", { name: "나의 책장", exact: true }).click();
+    const row = page
+      .locator(".my-shelf-row")
+      .filter({
+        has: page.getByRole("button", {
+          name: "책 대기열 책장 열기",
+          exact: true,
+        }),
+      });
+    const strip = row.locator(".my-shelf-covers");
+    await expect(row).toContainText("32권");
+    expect(
+      requests
+        .filter((url) => url.searchParams.get("shelf") === "책 대기열")
+        .every((url) => url.searchParams.get("offset") === "0"),
+    ).toBe(true);
+    const bounds = (await strip.boundingBox())!;
+    const cdp = await context.newCDPSession(page);
+    const y = Math.round(bounds.y + bounds.height / 2);
+    const start = Math.round(bounds.x + bounds.width - 18);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: start, y }],
+    });
+    for (let i = 1; i <= 8; i++)
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: start - (i * (bounds.width - 50)) / 8, y }],
+      });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect
+      .poll(() => strip.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(0);
+    await expect(
+      row.getByRole("button", { name: "책 대기열 다음 책" }),
+    ).not.toBeVisible();
+    await expect(page.getByRole("region", { name: "책장 목록" })).toBeVisible();
+    for (let i = 0; i < 4; i++) {
+      if ((await strip.locator(".book-cover").count()) >= 32) break;
+      await strip.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+      });
+      const loaded = await strip.locator(".book-cover").count();
+      if (loaded < 32)
+        await expect
+          .poll(() => strip.locator(".book-cover").count())
+          .toBeGreaterThan(loaded);
+    }
+    await expect(strip.locator(".book-cover")).toHaveCount(32);
+    await expect(strip.locator(".book-cover").last()).toContainText(
+      "대기 도서 31",
+    );
+    expect(
+      requests
+        .filter((url) => url.searchParams.get("shelf") === "책 대기열")
+        .some((url) => Number(url.searchParams.get("offset")) > 0),
+    ).toBe(true);
+    expect(
+      requests.every(
+        (url) =>
+          url.searchParams.get("shelf") &&
+          Number(url.searchParams.get("limit")) <= 30,
+      ),
+    ).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    ).toBe(true);
+    await row
+      .getByRole("button", { name: "책 대기열 책장 열기", exact: true })
+      .click();
+    await expect(
+      page.getByRole("region", { name: "선택한 책장" }),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
