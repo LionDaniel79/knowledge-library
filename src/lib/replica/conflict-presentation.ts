@@ -67,6 +67,7 @@ const operations: Record<string, string> = {
   editCompletion: "완독 날짜 수정",
   rateReading: "별점 수정",
   deleteCompletion: "완독 기록 삭제",
+  deleteReading: "독서 기록 삭제",
   startReading: "읽기 시작",
   addBook: "도서 추가",
   editBook: "도서 정보 수정",
@@ -380,6 +381,7 @@ export function presentConflict(review: ReviewInput) {
         "completeReading",
         "editCompletion",
         "deleteCompletion",
+        "deleteReading",
         "rateReading",
         "startReading",
       ].includes(type)

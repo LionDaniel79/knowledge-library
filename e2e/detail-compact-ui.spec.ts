@@ -23,7 +23,7 @@ test.beforeAll(async () => {
   bundle = (
     await build({
       stdin: {
-        contents: `import {createRoot} from 'react-dom/client';import {LibraryApp} from './src/components/library-app';import {BookRecords} from './src/components/book-records';const v=window.fixture;createRoot(document.getElementById('root')).render(v.records?<BookRecords bookId={v.book.id} revision={0} onNote={id=>window.openedNote=id} onCycle={()=>{}} onDelete={()=>{}}/>:<LibraryApp initial={v.library} today="2026-11-15" preview={v.preview} initialView="books"/>);`,
+        contents: `import {createRoot} from 'react-dom/client';import {LibraryApp} from './src/components/library-app';import {BookRecords} from './src/components/book-records';const v=window.fixture;createRoot(document.getElementById('root')).render(v.records?<BookRecords bookId={v.book.id} revision={0} onNote={id=>window.openedNote=id} onCycle={()=>{}} onDelete={c=>window.deletedCycle=c.id}/>:<LibraryApp initial={v.library} today="2026-11-15" preview={v.preview} initialView="books"/>);`,
         resolveDir: process.cwd(),
         loader: "tsx",
       },
@@ -128,14 +128,27 @@ for (const width of [390, 1280]) {
 test("remote records retain page size and note navigation inside expansion", async ({
   page,
 }) => {
+  const active = {
+    ...previewLibrary.cycles[0],
+    bookId: book.id,
+    status: "reading",
+    completedOn: null,
+  };
   await page.route("https://compact.test/**", (r) => {
     const url = new URL(r.request().url());
     return url.pathname === "/"
       ? r.fulfill({ contentType: "text/html", body: '<div id="root"></div>' })
       : r.fulfill({
           json: {
-            items: url.pathname === "/api/notes" ? [note] : [],
-            total: url.pathname === "/api/notes" ? 1 : 0,
+            items:
+              url.pathname === "/api/notes"
+                ? [note]
+                : url.pathname === "/api/reading"
+                  ? [active]
+                  : [],
+            total: ["/api/notes", "/api/reading"].includes(url.pathname)
+              ? 1
+              : 0,
           },
         });
   });
@@ -158,6 +171,10 @@ test("remote records retain page size and note navigation inside expansion", asy
   await record.locator("summary").click();
   await record.getByRole("button", { name: "기록 열기" }).click();
   expect(await page.evaluate(() => (window as any).openedNote)).toBe(note.id);
+  await page.getByRole("button", { name: "읽는 중인 독서 기록 삭제" }).click();
+  expect(await page.evaluate(() => (window as any).deletedCycle)).toBe(
+    active.id,
+  );
 });
 
 test("completion deletion can be cancelled and removes just the confirmed record", async ({
@@ -247,11 +264,30 @@ test("completion deletion can be cancelled and removes just the confirmed record
   await expect(detail.locator(".book-record-details summary")).toHaveText(
     note.title,
   );
+  const activeRemove = detail.getByRole("button", {
+    name: "읽는 중인 독서 기록 삭제",
+  });
+  await expect(activeRemove).toBeVisible();
+  await activeRemove.click();
+  const cancelReading = page.getByRole("dialog", {
+    name: "독서 기록 삭제",
+    exact: true,
+  });
+  await expect(cancelReading.getByText(/책 대기열/)).toBeVisible();
+  await cancelReading.getByRole("button", { name: "기록 삭제" }).click();
+  await expect(cancelReading).toHaveCount(0);
+  await expect(
+    detail.getByRole("heading", { name: "독서이력 1개" }),
+  ).toBeVisible();
   expect(requests).toEqual([
     expect.objectContaining({
       type: "deleteCompletion",
       payload: { id: completed.id, expectedVersion: completed.version },
     }),
     requests[0],
+    expect.objectContaining({
+      type: "deleteReading",
+      payload: { id: active.id, expectedVersion: active.version },
+    }),
   ]);
 });

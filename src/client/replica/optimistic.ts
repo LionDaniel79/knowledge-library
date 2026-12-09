@@ -397,7 +397,11 @@ export async function prepareOptimistic(
                 origin: "user",
               },
             }
-          : null,
+          : {
+              readingStart: {
+                removedFromQueue: !!book.bookshelves?.includes("책 대기열"),
+              },
+            },
         current_page: 0,
         version: 1,
         created_at: at,
@@ -408,6 +412,57 @@ export async function prepareOptimistic(
           bookshelves: book.bookshelves.filter(
             (s: string) => s !== "책 대기열",
           ),
+          version: book.version + 1,
+        };
+        put("library_books", updated);
+        put("library_revisions", {
+          id: noteContextId(body.requestId, "revision-book", 0),
+          entity_id: book.id,
+          action: cmd.type,
+          before_data: book,
+          after_data: updated,
+          created_at: at,
+        });
+        result.book = {
+          id: book.id,
+          version: updated.version,
+          bookshelves: updated.bookshelves,
+        };
+      }
+    } else if (cmd.type === "deleteReading") {
+      const old = await own("library_cycles", p.id);
+      check(old, p.expectedVersion);
+      if (old.status !== "reading")
+        throw new ReplicaQueryError(
+          409,
+          "읽는 중인 독서 기록만 삭제할 수 있습니다.",
+        );
+      const book = await own("library_books", old.book_id);
+      base = old;
+      remove("library_cycles", old);
+      result = { id: old.id, version: old.version + 1 };
+      const provenance = old.source_data?.readingStart?.removedFromQueue;
+      const restoreQueue =
+        !book.bookshelves?.includes("책 대기열") &&
+        (typeof provenance === "boolean"
+          ? provenance
+          : (await repository.history(book.id)).some((r) => {
+              const before = r.before as { bookshelves?: string[] } | null;
+              const after = r.after as { bookshelves?: string[] } | null;
+              return (
+                r.action === "startReading" &&
+                new Date(r.createdAt).getTime() ===
+                  new Date(old.created_at).getTime() &&
+                Array.isArray(before?.bookshelves) &&
+                before.bookshelves.includes("책 대기열") &&
+                Array.isArray(after?.bookshelves) &&
+                !after.bookshelves.includes("책 대기열")
+              );
+            }));
+      if (restoreQueue) {
+        const updated = {
+          ...book,
+          bookshelves: [...(book.bookshelves ?? []), "책 대기열"],
           version: book.version + 1,
         };
         put("library_books", updated);

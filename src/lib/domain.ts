@@ -269,6 +269,7 @@ export const commandInput = z.object({
     "completeReading",
     "editCompletion",
     "deleteCompletion",
+    "deleteReading",
     "rateReading",
     "addNote",
     "editNote",

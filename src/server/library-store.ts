@@ -642,7 +642,12 @@ export function createLibraryStore(db: Database) {
                         origin: "user",
                       },
                     })
-                  : null,
+                  : JSON.stringify({
+                      readingStart: {
+                        removedFromQueue:
+                          book.bookshelves.includes("책 대기열"),
+                      },
+                    }),
               ],
             )
           ).rows[0];
@@ -684,6 +689,7 @@ export function createLibraryStore(db: Database) {
             "completeReading",
             "editCompletion",
             "deleteCompletion",
+            "deleteReading",
             "rateReading",
           ].includes(cmd.type)
         ) {
@@ -717,6 +723,72 @@ export function createLibraryStore(db: Database) {
             if (!deleted.rows[0]?.deleted)
               throw new LibraryError(409, "완독 기록이 변경되었습니다.");
             after = null;
+          } else if (cmd.type === "deleteReading") {
+            if (old.status !== "reading")
+              throw new LibraryError(
+                409,
+                "읽는 중인 독서 기록만 삭제할 수 있습니다.",
+              );
+            // Starts made before provenance was recorded can be recovered only from
+            // the book's queue-removal revision in the same transaction.
+            const restoreQueue =
+              !book.bookshelves.includes("책 대기열") &&
+              (
+                await tx.query(
+                  `SELECT CASE WHEN jsonb_typeof(c.source_data#>'{readingStart,removedFromQueue}')='boolean'
+                  THEN (c.source_data#>>'{readingStart,removedFromQueue}')::boolean
+                  ELSE EXISTS (
+                    SELECT 1 FROM library_revisions r
+                    WHERE r.owner_id=c.owner_id AND r.entity_id=c.book_id
+                      AND r.action='startReading' AND r.created_at=c.created_at
+                      AND jsonb_typeof(r.before_data->'bookshelves')='array'
+                      AND jsonb_typeof(r.after_data->'bookshelves')='array'
+                      AND (r.before_data->'bookshelves') ? '책 대기열'
+                      AND NOT ((r.after_data->'bookshelves') ? '책 대기열')
+                  ) END AS restore
+                 FROM library_cycles c WHERE c.owner_id=$1 AND c.id=$2`,
+                  [owner, id],
+                )
+              ).rows[0]?.restore;
+            const deleted = await tx.query(
+              "SELECT public.library_delete_active_reading($1,$2,$3) AS deleted",
+              [owner, id, base.expectedVersion],
+            );
+            if (!deleted.rows[0]?.deleted)
+              throw new LibraryError(409, "독서 기록이 변경되었습니다.");
+            after = null;
+            if (restoreQueue) {
+              const updated = (
+                await tx.query(
+                  "UPDATE library_books SET bookshelves=array_append(bookshelves,$3),version=version+1 WHERE owner_id=$1 AND id=$2 RETURNING " +
+                    bookSelect,
+                  [owner, book.id, "책 대기열"],
+                )
+              ).rows[0];
+              await carryCuration(
+                tx,
+                owner,
+                book.id,
+                String(book.version),
+                String(updated.version),
+              );
+              await tx.query(
+                "INSERT INTO library_revisions(id,owner_id,entity_id,action,before_data,after_data) VALUES($1,$2,$3,$4,$5,$6)",
+                [
+                  randomUUID(),
+                  owner,
+                  book.id,
+                  cmd.type,
+                  JSON.stringify(book),
+                  JSON.stringify(updated),
+                ],
+              );
+              changedBook = {
+                id: updated.id,
+                version: updated.version,
+                bookshelves: updated.bookshelves,
+              };
+            }
           } else if (cmd.type === "rateReading") {
             const p = z
               .object({ ratingSteps: ratingStepsInput })

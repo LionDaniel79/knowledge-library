@@ -74,7 +74,15 @@ try {
   await client.query(
     await readFile("db/044_delete_reading_completion.sql", "utf8"),
   );
+  await client.query(
+    await readFile("db/045_delete_active_reading.sql", "utf8"),
+  );
   if (role) {
+    await client.query(
+      'GRANT EXECUTE ON FUNCTION public.library_delete_active_reading(text,uuid,integer) TO "' +
+        role +
+        '"',
+    );
     await client.query(
       'GRANT EXECUTE ON FUNCTION public.library_delete_completion(text,uuid,integer) TO "' +
         role +

@@ -535,11 +535,13 @@ export function LibraryApp({
           ? "기기에 저장했습니다. 연결되면 동기화합니다."
           : command.type === "emptyNoteTrash"
             ? "휴지통의 기록을 영구 삭제했습니다."
-            : command.type === "deleteCompletion"
-              ? "완독 기록을 삭제했습니다."
-              : json.connectionsReady === false
-                ? "서재에 저장했습니다. 연결 후보는 사유의 지도에서 다시 찾을 수 있습니다."
-                : "서재에 저장했습니다.",
+            : command.type === "deleteReading"
+              ? "독서 기록을 삭제했습니다."
+              : command.type === "deleteCompletion"
+                ? "완독 기록을 삭제했습니다."
+                : json.connectionsReady === false
+                  ? "서재에 저장했습니다. 연결 후보는 사유의 지도에서 다시 찾을 수 있습니다."
+                  : "서재에 저장했습니다.",
       );
       setFailure("");
     } catch {
@@ -1774,16 +1776,20 @@ export function LibraryApp({
                             >
                               <RatingStars steps={c.ratingSteps} />
                             </button>
-                            <button
-                              type="button"
-                              className="text-button"
-                              aria-label="완독 기록 삭제"
-                              onClick={() => setCompletionToDelete(c)}
-                            >
-                              삭제
-                            </button>
                           </>
                         )}
+                        <button
+                          type="button"
+                          className="text-button"
+                          aria-label={
+                            c.status === "reading"
+                              ? "읽는 중인 독서 기록 삭제"
+                              : "완독 기록 삭제"
+                          }
+                          onClick={() => setCompletionToDelete(c)}
+                        >
+                          삭제
+                        </button>
                       </div>
                     ))}
                   {!data.cycles.some((c) => c.bookId === detailBook.id) && (

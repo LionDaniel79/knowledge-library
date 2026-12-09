@@ -351,6 +351,11 @@ export function createLibraryRuntime(
         (a, b) => a.order - b.order,
       )) {
         const change = entry.command as QueuedChange;
+        const deleting = ["deleteReading", "deleteCompletion"].includes(
+          change.body.type,
+        );
+        const existing = deleting ? cycles.get(change.result.id) : undefined;
+        if (existing && existing.version >= change.result.version) continue;
         for (const effect of change.effects ?? []) {
           if (
             effect.entity === "library_cycles" &&
@@ -360,8 +365,10 @@ export function createLibraryRuntime(
                 books.has(effect.after.book_id)))
           )
             cycles.set(effect.after.id, projectCycle(effect.after));
+          if (effect.entity === "library_cycles" && !effect.after && deleting)
+            cycles.delete(change.result.id);
           if (
-            change.body.type === "startReading" &&
+            ["startReading", "deleteReading"].includes(change.body.type) &&
             effect.entity === "library_books" &&
             effect.after
           ) {

@@ -99,9 +99,16 @@ export function projectLibrarySave(
         createdAt: at,
       }),
     };
-  if (command.type === "deleteCompletion")
+  if (["deleteCompletion", "deleteReading"].includes(command.type))
     return {
       ...data,
+      books: result.book
+        ? data.books.map((book) =>
+            book.id === result.book!.id && book.version < result.book!.version
+              ? { ...book, ...result.book }
+              : book,
+          )
+        : data.books,
       cycles: data.cycles.filter(
         (cycle) => cycle.id !== result.id || cycle.version >= result.version,
       ),

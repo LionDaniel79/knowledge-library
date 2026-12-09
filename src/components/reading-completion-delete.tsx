@@ -17,6 +17,7 @@ export function ReadingCompletionDelete({
   onSave: (command: Command) => Promise<void>;
   onClose: () => void;
 }) {
+  const active = cycle.status === "reading";
   const requestId = useRef<string | null>(null);
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -32,7 +33,7 @@ export function ReadingCompletionDelete({
     try {
       await onSave({
         requestId: requestId.current,
-        type: "deleteCompletion",
+        type: active ? "deleteReading" : "deleteCompletion",
         payload: { id: cycle.id, expectedVersion: cycle.version },
       });
     } catch (cause) {
@@ -43,7 +44,7 @@ export function ReadingCompletionDelete({
           ? "연결 상태를 확인한 뒤 다시 시도해 주세요."
           : cause instanceof Error
             ? cause.message
-            : "완독 기록을 삭제하지 못했습니다.",
+            : "독서 기록을 삭제하지 못했습니다.",
       );
       return;
     } finally {
@@ -54,7 +55,11 @@ export function ReadingCompletionDelete({
   }
 
   return (
-    <Modal title="완독 기록 삭제" onClose={onClose} canClose={!busy}>
+    <Modal
+      title={active ? "독서 기록 삭제" : "완독 기록 삭제"}
+      onClose={onClose}
+      canClose={!busy}
+    >
       <p>
         {bookTitle && (
           <>
@@ -62,11 +67,15 @@ export function ReadingCompletionDelete({
             {" · "}
           </>
         )}
-        {cycle.completedOn ?? "날짜 미입력"} 완독 기록을 삭제할까요?
+        {active
+          ? "읽는 중인 독서 기록"
+          : (cycle.completedOn ?? "날짜 미입력") + " 완독 기록"}
+        을 삭제할까요?
       </p>
       <p className="form-hint">
-        이 회차의 별점도 함께 삭제됩니다. 책과 메모, 다른 독서 기록은 그대로
-        남습니다.
+        {active
+          ? "이 회차의 읽기 진행 정보만 삭제합니다. 읽기 시작 전 책 대기열에 있었다면 대기열로 돌아가며, 아니면 소장 도서에 그대로 남습니다. 책과 메모, 다른 독서 기록은 유지됩니다."
+          : "이 회차의 별점도 함께 삭제됩니다. 책과 메모, 다른 독서 기록은 그대로 남습니다."}
       </p>
       {preview && (
         <p className="form-hint">미리보기에서는 삭제할 수 없습니다.</p>

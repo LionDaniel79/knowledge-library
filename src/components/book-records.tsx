@@ -63,16 +63,18 @@ export function BookRecords({
             ) : (
               <RatingStars steps={c.ratingSteps} />
             ))}
-          {c.status === "completed" && (
-            <button
-              type="button"
-              className="text-button"
-              aria-label="완독 기록 삭제"
-              onClick={() => onDelete(c)}
-            >
-              삭제
-            </button>
-          )}
+          <button
+            type="button"
+            className="text-button"
+            aria-label={
+              c.status === "reading"
+                ? "읽는 중인 독서 기록 삭제"
+                : "완독 기록 삭제"
+            }
+            onClick={() => onDelete(c)}
+          >
+            삭제
+          </button>
         </div>
       ))}
       {cycles.data?.total === 0 && <p>아직 독서 기록이 없습니다.</p>}
