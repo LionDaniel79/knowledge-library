@@ -241,6 +241,7 @@ test("completion deletion can be cancelled and removes just the confirmed record
     .filter({ hasText: "날짜 미입력 완독" });
   const confirm = page.getByRole("dialog", { name: "완독 기록 삭제" });
   await first.getByRole("button", { name: "완독 기록 삭제" }).click();
+  await expect(confirm.getByText(/이 회차의/)).toHaveCount(0);
   await confirm.getByRole("button", { name: "취소" }).click();
   expect(requests).toHaveLength(0);
   await expect(first).toBeVisible();
@@ -273,7 +274,7 @@ test("completion deletion can be cancelled and removes just the confirmed record
     name: "독서 기록 삭제",
     exact: true,
   });
-  await expect(cancelReading.getByText(/책 대기열/)).toBeVisible();
+  await expect(cancelReading.getByText(/이 회차의/)).toHaveCount(0);
   await cancelReading.getByRole("button", { name: "기록 삭제" }).click();
   await expect(cancelReading).toHaveCount(0);
   await expect(

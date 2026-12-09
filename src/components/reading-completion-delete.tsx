@@ -72,11 +72,6 @@ export function ReadingCompletionDelete({
           : (cycle.completedOn ?? "날짜 미입력") + " 완독 기록"}
         을 삭제할까요?
       </p>
-      <p className="form-hint">
-        {active
-          ? "이 회차의 읽기 진행 정보만 삭제합니다. 읽기 시작 전 책 대기열에 있었다면 대기열로 돌아가며, 아니면 소장 도서에 그대로 남습니다. 책과 메모, 다른 독서 기록은 유지됩니다."
-          : "이 회차의 별점도 함께 삭제됩니다. 책과 메모, 다른 독서 기록은 그대로 남습니다."}
-      </p>
       {preview && (
         <p className="form-hint">미리보기에서는 삭제할 수 없습니다.</p>
       )}
